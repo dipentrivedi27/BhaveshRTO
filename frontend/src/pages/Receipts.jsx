@@ -27,7 +27,7 @@ const SERVICE_OPTIONS = [
   'Other',
 ];
 
-const METHOD_OPTIONS = ['Cash', 'Online', 'Cheque'];
+const METHOD_OPTIONS = ['Cash', 'Online', 'Cheque', 'Not Received'];
 
 // Services are stored joined by this separator (a plain CharField on the
 // backend, no DB migration needed). Service names never contain a semicolon.
@@ -301,6 +301,7 @@ export default function Receipts() {
     const q = search.toLowerCase();
     return (
       c.name.toLowerCase().includes(q) ||
+      (c.broker_name || '').toLowerCase().includes(q) ||
       (c.contact_number || '').includes(q) ||
       (c.vehicle_number || '').toLowerCase().includes(q) ||
       (c.service || '').toLowerCase().includes(q)
@@ -377,7 +378,7 @@ export default function Receipts() {
             <input
               className="form-control"
               style={{ width: 240, height: 34, padding: '0 13px', flex: '0 0 auto' }}
-              placeholder="Search customer, vehicle..."
+              placeholder="Search customer, broker, vehicle..."
               value={search}
               onChange={(e) => setSearch(e.target.value)}
             />
@@ -567,7 +568,7 @@ export default function Receipts() {
                       </div>
                       <div>
                         <label className="form-label" htmlFor="mr-phone">Phone Number</label>
-                        <input id="mr-phone" className="form-control" name="contact_number" value={form.contact_number} onChange={handleFormChange} placeholder="e.g. 9876543210" />
+                        <input id="mr-phone" className="form-control" name="contact_number" value={form.contact_number} onChange={handleFormChange} placeholder="e.g. 9876543210" maxLength={10} />
                       </div>
                       <div style={{ gridColumn: '1 / -1' }}>
                         <label className="form-label" htmlFor="mr-vehicle">Vehicle Number</label>

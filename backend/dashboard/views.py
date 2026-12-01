@@ -269,3 +269,160 @@ class MonthlyCustomersView(APIView):
                 for m in range(1, 13)
             ]
         return Response({'success': True, 'data': data})
+
+
+# ---------------------------------------------------------------------------
+# Broker-scoped dashboard views
+# These mirror the main dashboard views but are scoped to is_broker=True
+# customers. Manual receipts are not included because broker records are
+# entered through the customer form with is_broker=True, not via ManualReceipt.
+# ---------------------------------------------------------------------------
+
+def _broker_customers(year=None, month=None):
+    """Broker customers (is_broker=True) entered in the selected period."""
+    qs = Customer.objects.filter(is_broker=True)
+    if year:
+        qs = qs.filter(start_date__year=year)
+    if month:
+        qs = qs.filter(start_date__month=month)
+    return qs
+
+
+def _broker_available_years():
+    """Years that have broker customers based on start_date."""
+    years = set()
+    for sd in Customer.objects.filter(is_broker=True).exclude(start_date__isnull=True).values_list('start_date', flat=True):
+        years.add(sd.year)
+    return sorted(years, reverse=True)
+
+
+def _broker_category_summary(value):
+    """Count + amounts for a given service category among broker customers."""
+    base = Customer.objects.filter(is_broker=True)
+    qs = base.filter(Q(category=value) | Q(categories__icontains=f'"{value}"')).distinct()
+    totals = qs.aggregate(total=Sum('amount_total'), paid=Sum('amount_paid'))
+    total = float(totals['total'] or 0)
+    paid = float(totals['paid'] or 0)
+    return {
+        'count': qs.count(),
+        'total': f'{total:.2f}',
+        'paid': f'{paid:.2f}',
+        'pending': f'{max(total - paid, 0):.2f}',
+    }
+
+
+class BrokerDashboardSummaryView(APIView):
+    permission_classes = [IsTheOneAdmin]
+
+    def get(self, request):
+        all_brokers = Customer.objects.filter(is_broker=True)
+
+        # Broker service breakdown — matches BROKER_SERVICES in the broker form
+        # (Transfer, HPT, HPA, Insurance, Permit, Fitness, Tax, Odit, Other).
+        BROKER_CATEGORIES = ['transfer', 'hpt', 'hpa', 'insurance', 'permit', 'fitness', 'tax', 'odit', 'other']
+        category_totals = {cat: _broker_category_summary(cat) for cat in BROKER_CATEGORIES}
+        category_counts = {cat: info['count'] for cat, info in category_totals.items()}
+
+        total_brokers = all_brokers.count()
+        total_collection = sum(float(info['paid']) for info in category_totals.values())
+        pending_collection = sum(float(info['pending']) for info in category_totals.values())
+
+        years = _broker_available_years()
+
+        return Response({
+            'success': True,
+            'data': {
+                'totalCustomers': total_brokers,
+                'totalCollection': f'{total_collection:.2f}',
+                'pendingCollection': f'{pending_collection:.2f}',
+                'years': years,
+                'categoryCounts': category_counts,
+                'categoryTotals': category_totals,
+            },
+        })
+
+
+class BrokerMonthlyCollectionView(APIView):
+    permission_classes = [IsTheOneAdmin]
+
+    def get(self, request):
+        year = request.query_params.get('year')
+        month = request.query_params.get('month')
+
+        # Payments from broker customers entered in the period
+        qs = Payment.objects.filter(customer_id__in=_broker_customers(year, month))
+
+        if month:
+            y = int(year or timezone.localdate().year)
+            m = int(month)
+            rows = (
+                qs.exclude(customer__start_date__isnull=True)
+                .annotate(day=TruncDay('customer__start_date'))
+                .values('day')
+                .annotate(total=Sum('amount'))
+            )
+            by_day = {row['day'].day: float(row['total'] or 0) for row in rows if row['day'] is not None}
+            data = [
+                {'month': datetime(y, m, d).strftime('%d %b'), 'total': by_day.get(d, 0)}
+                for d in range(1, calendar.monthrange(y, m)[1] + 1)
+            ]
+        else:
+            rows = (
+                qs.exclude(customer__start_date__isnull=True)
+                .annotate(month=TruncMonth('customer__start_date'))
+                .values('month')
+                .annotate(total=Sum('amount'))
+            )
+            by_key = {
+                (row['month'].year, row['month'].month): float(row['total'] or 0)
+                for row in rows if row['month'] is not None
+            }
+            years = sorted({y for y, _ in by_key})
+            if year:
+                years = [int(year)]
+            if not years:
+                years = [timezone.localdate().year]
+            data = [
+                {'month': datetime(y, m, 1).strftime('%b %Y'), 'total': by_key.get((y, m), 0)}
+                for y in range(years[0], years[-1] + 1)
+                for m in range(1, 13)
+            ]
+        return Response({'success': True, 'data': data})
+
+
+class BrokerMonthlyCustomersView(APIView):
+    permission_classes = [IsTheOneAdmin]
+
+    def get(self, request):
+        year = request.query_params.get('year')
+        month = request.query_params.get('month')
+
+        qs = _broker_customers(year, month)
+
+        monthly = Counter()
+        daily = Counter()
+        for start_date in qs.values_list('start_date', flat=True):
+            if not start_date:
+                continue
+            monthly[(start_date.year, start_date.month)] += 1
+            daily[(start_date.year, start_date.month, start_date.day)] += 1
+
+        if month:
+            y = int(year or timezone.localdate().year)
+            m = int(month)
+            data = [
+                {'month': datetime(y, m, d).strftime('%d %b'), 'count': daily.get((y, m, d), 0)}
+                for d in range(1, calendar.monthrange(y, m)[1] + 1)
+            ]
+        else:
+            years = sorted({y for y, _ in monthly})
+            if year:
+                years = [int(year)]
+            if not years:
+                years = [timezone.localdate().year]
+            data = [
+                {'month': datetime(y, m, 1).strftime('%b %Y'), 'count': monthly.get((y, m), 0)}
+                for y in range(years[0], years[-1] + 1)
+                for m in range(1, 13)
+            ]
+        return Response({'success': True, 'data': data})

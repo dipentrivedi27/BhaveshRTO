@@ -25,15 +25,18 @@ def _generate_receipt_number():
 class Payment(models.Model):
     class Method(models.TextChoices):
         CASH = 'cash', 'Cash'
+        ONLINE = 'online', 'Online'
         UPI = 'upi', 'UPI'
         CARD = 'card', 'Card'
+        CHEQUE = 'cheque', 'Cheque'
         OTHER = 'other', 'Other'
+        NOT_RECEIVED = 'not_received', 'Not Received'
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     customer = models.ForeignKey('customers.Customer', on_delete=models.CASCADE, related_name='payments')
     amount = models.DecimalField(max_digits=12, decimal_places=2, validators=[MinValueValidator(Decimal('0.01'))])
     payment_date = models.DateField(default=timezone.localdate)
-    method = models.CharField(max_length=10, choices=Method.choices, blank=True, null=True)
+    method = models.CharField(max_length=15, choices=Method.choices, blank=True, null=True)
     receipt_number = models.CharField(max_length=30, unique=True, editable=False)
     created_at = models.DateTimeField(auto_now_add=True)
 

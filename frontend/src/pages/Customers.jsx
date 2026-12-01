@@ -299,7 +299,7 @@ export default function Customers() {
                   <th>Name</th>
                   <th>Contact</th>
                   <th>Category</th>
-                  <th>Vehicle No.</th>
+                  <th style={{ width: 120, textAlign: 'center' }}>Vehicle No.</th>
                   <th>End Date</th>
                   <th>Total</th>
                   <th>Paid</th>
@@ -322,7 +322,7 @@ export default function Customers() {
                         ))}
                       </div>
                     </td>
-                    <td>{c.vehicle_number || '—'}</td>
+                    <td style={{ whiteSpace: 'nowrap', fontSize: 12, textAlign: 'center' }}>{c.vehicle_number || '—'}</td>
                     <td>{c.end_date ? new Date(c.end_date).toLocaleDateString('en-IN') : '—'}</td>
                     <td>₹{parseFloat(c.amount_total || 0).toLocaleString('en-IN')}</td>
                     <td style={{ color: '#059669' }}>₹{parseFloat(c.amount_paid || 0).toLocaleString('en-IN')}</td>

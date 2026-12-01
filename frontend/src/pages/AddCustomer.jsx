@@ -53,7 +53,16 @@ const serviceDetailFields = {
   license: ['license_type', 'license_number', 'license_dob', 'license_start', 'license_end'],
 };
 
-const INDIAN_MOBILE_REGEX = /^(?:\+?91[\s-]?)?[6-9]\d{9}$/;
+const INDIAN_MOBILE_REGEX = /^\d{10}$/;
+
+// Values match backend Payment.Method choices; labels match the manual
+// receipt form's method options.
+const PAYMENT_METHOD_OPTIONS = [
+  { value: 'cash', label: 'Cash' },
+  { value: 'online', label: 'Online' },
+  { value: 'cheque', label: 'Cheque' },
+  { value: 'not_received', label: 'Not Received' },
+];
 
 const addMonths = (dateStr, months) => {
   if (!dateStr) return '';
@@ -104,7 +113,7 @@ export function CustomerDetailsCard({ register, errors }) {
           {errors.name && <p className="form-error">{errors.name.message}</p>}
         </Field>
         <Field label="Contact Number *">
-          <input className={`form-control ${errors.contact_number ? 'error' : ''}`} placeholder="+91 98765 43210" {...register('contact_number', { required: 'Contact number is required', validate: (value) => INDIAN_MOBILE_REGEX.test(String(value).trim()) || 'Enter a valid 10-digit mobile number' })} />
+          <input className={`form-control ${errors.contact_number ? 'error' : ''}`} placeholder="9876543210" maxLength={10} {...register('contact_number', { required: 'Contact number is required', validate: (value) => INDIAN_MOBILE_REGEX.test(String(value).trim()) || 'Enter a valid 10-digit mobile number' })} />
           {errors.contact_number && <p className="form-error">{errors.contact_number.message}</p>}
         </Field>
       </div>
@@ -121,7 +130,7 @@ export function CustomerDetailsCard({ register, errors }) {
   );
 }
 
-export function BrokerDetailsCard({ register, errors, watch, setValue, selectedBrokerServices, setSelectedBrokerServices }) {
+export function BrokerDetailsCard({ register, errors, watch, setValue, selectedBrokerServices, setSelectedBrokerServices, otherService, setOtherService }) {
   const caseType = watch('case_type') || 'mobile_otp';
 
   const toggleBrokerService = (serviceId) => {
@@ -157,7 +166,8 @@ export function BrokerDetailsCard({ register, errors, watch, setValue, selectedB
         <Field label="Customer Contact Number *">
           <input
             className={`form-control ${errors.contact_number ? 'error' : ''}`}
-            placeholder="+91 98765 43210"
+            placeholder="9876543210"
+            maxLength={10}
             {...register('contact_number', { required: 'Contact number is required', validate: (value) => INDIAN_MOBILE_REGEX.test(String(value).trim()) || 'Enter a valid 10-digit mobile number' })}
           />
           {errors.contact_number && <p className="form-error">{errors.contact_number.message}</p>}
@@ -234,6 +244,17 @@ export function BrokerDetailsCard({ register, errors, watch, setValue, selectedB
             </label>
           ))}
         </div>
+        {selectedBrokerServices.includes('other') && (
+          <div className="form-group" style={{ marginTop: 10 }}>
+            <label className="form-label">Other Service Name</label>
+            <input
+              className="form-control"
+              placeholder="Enter other service name"
+              value={otherService}
+              onChange={(e) => setOtherService(e.target.value)}
+            />
+          </div>
+        )}
       </div>
 
       <div className="form-group" style={{ marginTop: 12 }}>
@@ -338,6 +359,13 @@ export function PaymentSummaryCard({ register, errors, totalAmount, collectedAmo
         <Field label="Pending Amount (₹)">
           <input className="form-control payment-pending" value={pending.toFixed(2)} readOnly />
         </Field>
+        <Field label="Payment Method">
+          <select className="form-control" {...register('payment_method')}>
+            {PAYMENT_METHOD_OPTIONS.map((m) => (
+              <option key={m.value} value={m.value}>{m.label}</option>
+            ))}
+          </select>
+        </Field>
       </div>
     </FormCard>
   );
@@ -349,6 +377,7 @@ export default function AddCustomer() {
   const [customerType, setCustomerType] = useState(initialType);
   const [selectedServices, setSelectedServices] = useState(['insurance']);
   const [selectedBrokerServices, setSelectedBrokerServices] = useState(['transfer']);
+  const [otherBrokerService, setOtherBrokerService] = useState('');
 
   const navigate = useNavigate();
   const { customerId } = useParams();
@@ -378,6 +407,7 @@ export default function AddCustomer() {
       case_type: 'mobile_otp',
       amount_total: '',
       amount_paid: '',
+      payment_method: 'cash',
       broker_name: '',
       rto_name: '',
       rto_agent_name: '',
@@ -433,6 +463,7 @@ export default function AddCustomer() {
         if (customer.categories && customer.categories.length) {
           setSelectedBrokerServices(customer.categories);
         }
+        setOtherBrokerService(customer.service_details?.broker?.other_service || '');
       } else {
         setCustomerType('standard');
         const customerCategories = customer.categories?.length ? customer.categories : [customer.category];
@@ -501,6 +532,7 @@ export default function AddCustomer() {
             case_type: data.case_type || 'mobile_otp',
             date_of_work: data.date_of_work,
             services: bServices,
+            other_service: bServices.includes('other') ? otherBrokerService.trim() : '',
           },
         },
         notes: data.notes || '',
@@ -556,7 +588,7 @@ export default function AddCustomer() {
       const response = await api.post('/customers', payload);
       const initialPayment = Number(amount_paid);
       if (response.data?.data?.id && initialPayment > 0) {
-        await api.post('/payments', { customer_id: response.data.data.id, amount: initialPayment });
+        await api.post('/payments', { customer_id: response.data.data.id, amount: initialPayment, method: data.payment_method || null });
       }
       toast.success('Customer created successfully!');
       navigate(customerType === 'broker' ? '/broker' : '/customers');
@@ -629,6 +661,8 @@ export default function AddCustomer() {
               setValue={setValue}
               selectedBrokerServices={selectedBrokerServices}
               setSelectedBrokerServices={setSelectedBrokerServices}
+              otherService={otherBrokerService}
+              setOtherService={setOtherBrokerService}
             />
           ) : (
             <>

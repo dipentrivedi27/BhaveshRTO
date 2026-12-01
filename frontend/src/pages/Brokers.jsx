@@ -27,7 +27,7 @@ const CATEGORY_COLORS = {
     permit: 'badge-success',
     fitness: 'badge-warning',
     tax: 'badge-danger',
-    odit: 'badge-secondary',
+    odit: 'badge-indigo',
     other: 'badge-secondary',
     broker: 'badge-primary',
 };

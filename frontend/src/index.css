@@ -788,6 +788,21 @@ tbody tr.expiring:hover td {
   color: #1e40af;
 }
 
+.badge-indigo {
+  background: #e0e7ff;
+  color: #4338ca;
+}
+
+.badge-secondary {
+  background: #f1f5f9;
+  color: #475569;
+}
+
+.badge-primary {
+  background: #e8eef6;
+  color: #1e3a5f;
+}
+
 /* ─── Modal ─────────────────────────────────────────────────────────────────── */
 .modal-overlay {
   position: fixed;

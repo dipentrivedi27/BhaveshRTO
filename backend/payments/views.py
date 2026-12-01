@@ -55,11 +55,16 @@ class OverallReceiptsView(APIView):
         grand_total = grand_paid = grand_pending = 0
 
         # ── Customer + broker receipts ────────────────────────────────────
-        for c in Customer.objects.all():
+        for c in Customer.objects.all().prefetch_related('payments'):
             total = float(c.amount_total or 0)
             paid = float(c.amount_paid or 0)
             pending = total - paid
             is_broker = bool(c.is_broker)
+            # Latest payment's method, shown as the receipt's payment method.
+            latest_payment = max(
+                c.payments.all(), key=lambda p: (p.payment_date, p.created_at), default=None
+            )
+            method = latest_payment.get_method_display() if latest_payment and latest_payment.method else None
             # Brokers have their own page/ledger; their amounts are NOT counted
             # in the overall receipt totals (nor on the dashboard). They still
             # appear as rows so they can be filtered/viewed here.
@@ -78,6 +83,7 @@ class OverallReceiptsView(APIView):
                 'categories': c.categories or [c.category],
                 'service': None,           # n/a for customer receipts
                 'vehicle_number': c.vehicle_number,
+                'method': method,
                 'amount_total': total,
                 'amount_paid': paid,
                 'amount_pending': pending,

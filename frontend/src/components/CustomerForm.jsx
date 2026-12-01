@@ -24,6 +24,15 @@ const BROKER_SERVICES = [
   { id: 'other', label: 'Other' },
 ];
 
+// Values match backend Payment.Method choices; labels match the manual
+// receipt form's method options.
+const PAYMENT_METHOD_OPTIONS = [
+  { value: 'cash', label: 'Cash' },
+  { value: 'online', label: 'Online' },
+  { value: 'cheque', label: 'Cheque' },
+  { value: 'not_received', label: 'Not Received' },
+];
+
 export default function CustomerForm({ customer, onSuccess, onClose }) {
   const isEdit = !!customer;
   const [customerType, setCustomerType] = useState(customer?.is_broker || customer?.category === 'broker' ? 'broker' : 'standard');
@@ -54,9 +63,10 @@ export default function CustomerForm({ customer, onSuccess, onClose }) {
         end_date: customer.end_date || '',
         amount_total: customer.amount_total || 0,
         amount_paid: customer.amount_paid || 0,
+        payment_method: 'cash',
         notes: customer.notes || '',
       }
-      : { category: 'insurance', case_type: 'mobile_otp', amount_total: 0, amount_paid: 0 },
+      : { category: 'insurance', case_type: 'mobile_otp', amount_total: 0, amount_paid: 0, payment_method: 'cash' },
   });
 
   const category = watch('category');
@@ -71,7 +81,7 @@ export default function CustomerForm({ customer, onSuccess, onClose }) {
   };
 
   const onSubmit = async (data) => {
-    const { amount_paid, ...customerPayload } = data;
+    const { amount_paid, payment_method, ...customerPayload } = data;
 
     let payload;
     if (customerType === 'broker') {
@@ -126,7 +136,7 @@ export default function CustomerForm({ customer, onSuccess, onClose }) {
         const newCustomerId = res.data?.data?.id;
         const initialPaid = parseFloat(amount_paid);
         if (newCustomerId && initialPaid > 0) {
-          await api.post('/payments', { customer_id: newCustomerId, amount: initialPaid });
+          await api.post('/payments', { customer_id: newCustomerId, amount: initialPaid, method: payment_method || null });
         }
         toast.success('Record created successfully!');
       }
@@ -199,8 +209,12 @@ export default function CustomerForm({ customer, onSuccess, onClose }) {
                   <label className="form-label">Customer Contact Number *</label>
                   <input
                     className={`form-control ${errors.contact_number ? 'error' : ''}`}
-                    placeholder="+91 98765 43210"
-                    {...register('contact_number', { required: 'Contact number required' })}
+                    placeholder="9876543210"
+                    maxLength={10}
+                    {...register('contact_number', {
+                      required: 'Contact number required',
+                      validate: (value) => /^\d{10}$/.test(String(value).trim()) || 'Enter a valid 10-digit mobile number',
+                    })}
                   />
                   {errors.contact_number && <p className="form-error">{errors.contact_number.message}</p>}
                 </div>
@@ -312,8 +326,12 @@ export default function CustomerForm({ customer, onSuccess, onClose }) {
                   <label className="form-label">Contact Number *</label>
                   <input
                     className={`form-control ${errors.contact_number ? 'error' : ''}`}
-                    placeholder="+91 98765 43210"
-                    {...register('contact_number', { required: 'Contact number is required' })}
+                    placeholder="9876543210"
+                    maxLength={10}
+                    {...register('contact_number', {
+                      required: 'Contact number is required',
+                      validate: (value) => /^\d{10}$/.test(String(value).trim()) || 'Enter a valid 10-digit mobile number',
+                    })}
                   />
                   {errors.contact_number && <p className="form-error">{errors.contact_number.message}</p>}
                 </div>
@@ -389,6 +407,14 @@ export default function CustomerForm({ customer, onSuccess, onClose }) {
                 placeholder="0.00"
                 {...register('amount_paid')}
               />
+            </div>
+            <div className="form-group">
+              <label className="form-label">Payment Method</label>
+              <select className="form-control" {...register('payment_method')}>
+                {PAYMENT_METHOD_OPTIONS.map((m) => (
+                  <option key={m.value} value={m.value}>{m.label}</option>
+                ))}
+              </select>
             </div>
           </div>
 
